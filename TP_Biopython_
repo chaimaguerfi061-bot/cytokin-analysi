@@ -1,0 +1,796 @@
+{
+  "cells": [
+    {
+      "cell_type": "markdown",
+      "metadata": {
+        "id": "view-in-github",
+        "colab_type": "text"
+      },
+      "source": [
+        "<a href=\"https://colab.research.google.com/github/chaimaguerfi061-bot/cytokin-analysi/blob/main/TP_Biopython_\" target=\"_parent\"><img src=\"https://colab.research.google.com/assets/colab-badge.svg\" alt=\"Open In Colab\"/></a>"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "8cb35625",
+      "metadata": {
+        "id": "8cb35625"
+      },
+      "source": [
+        "# TP – Analyse de données en bio-informatique et biochimie avec Biopython\n",
+        "**Notebook de correction – exercices 1 à 10**\n",
+        "\n",
+        "Exécuter les cellules dans l'ordre avec **Shift + Entrée**. Les cellules de données fournies dans l'énoncé sont incluses ici pour que le notebook puisse être exécuté indépendamment."
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "id": "5c90bb55",
+      "metadata": {
+        "id": "5c90bb55"
+      },
+      "outputs": [],
+      "source": [
+        "# INITIALISATION – Importation des bibliothèques et installation de Biopython\n",
+        "\n",
+        "import sys, subprocess, importlib.util\n",
+        "\n",
+        "# Installation automatique de Biopython si nécessaire\n",
+        "if importlib.util.find_spec(\"Bio\") is None:\n",
+        "    subprocess.check_call([sys.executable, \"-m\", \"pip\", \"install\", \"-q\", \"biopython\"])\n",
+        "\n",
+        "import numpy as np\n",
+        "import pandas as pd\n",
+        "import matplotlib.pyplot as plt\n",
+        "from io import StringIO\n",
+        "from itertools import combinations\n",
+        "\n",
+        "import Bio\n",
+        "from Bio import SeqIO, Align, Phylo\n",
+        "from Bio.Seq import Seq\n",
+        "from Bio.SeqUtils import gc_fraction\n",
+        "from Bio.SeqUtils.ProtParam import ProteinAnalysis\n",
+        "from Bio.SeqUtils import ProtParamData\n",
+        "from Bio.Phylo.TreeConstruction import DistanceMatrix, DistanceTreeConstructor\n",
+        "from Bio.Restriction import EcoRI, HindIII, BamHI\n",
+        "\n",
+        "print(\"Biopython :\", Bio.__version__)\n",
+        "plt.rcParams[\"figure.figsize\"] = (7, 4)"
+      ]
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "import sys, subprocess\n",
+        "\n",
+        "print(\"Python :\", sys.executable, sys.version.split()[0])\n",
+        "\n",
+        "r = subprocess.run(\n",
+        "    [sys.executable, \"-m\", \"pip\", \"install\", \"-U\", \"biopython\"],\n",
+        "    capture_output=True, text=True\n",
+        ")\n",
+        "\n",
+        "print(r.stdout[-800:])\n",
+        "print(r.stderr[-800:])\n",
+        "\n",
+        "import importlib\n",
+        "importlib.invalidate_caches()\n",
+        "\n",
+        "import Bio\n",
+        "print(\"OK, Biopython\", Bio.__version__)"
+      ],
+      "metadata": {
+        "id": "2UdQcuwTvfzC"
+      },
+      "id": "2UdQcuwTvfzC",
+      "execution_count": null,
+      "outputs": []
+    },
+    {
+      "cell_type": "markdown",
+      "id": "a5793b95",
+      "metadata": {
+        "id": "a5793b95"
+      },
+      "source": [
+        "## Partie 1 – Séquence nucléotidique : composition, ORF et traduction"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "84a7ab56",
+      "metadata": {
+        "id": "84a7ab56"
+      },
+      "source": [
+        "### Exercice 1 – Données fournies : séquence nucléotidique"
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "id": "4044989c",
+      "metadata": {
+        "id": "4044989c"
+      },
+      "outputs": [],
+      "source": [
+        "# EXERCICE 1 – Données fournies : séquence nucléotidique gene_X\n",
+        "\n",
+        "fasta_gene = \"\"\">gene_X |sequence simulee\n",
+        "GCGCAACTCCGTCGCGCGGGTAGCCAACTACTTAAGATGGCGCTCTGGATGAGACTGCTC\n",
+        "CCGCTGTTGGCTTTGTTGGCGCTGTGGGGTCCCGACCCTGCGGCTGCCTTCGTCAATCAA\n",
+        "CACTTGTGCGGCTCACACCTCGTAGAGGCGCTATACCTAGTATGTGGGGAACGCGGGTTT\n",
+        "TTCTACACTCCTAAAACTCGTCGGGAGGCCGAGGACCTACAGGTCGGACAAGTCGAATTG\n",
+        "GGGGGTGGTCCTGGGGCAGGGTCCCTACAACCCTTAGCACTAGAGGGTTCGTTGCAGAAG\n",
+        "CGCGGAATAGTGGAGCAGTGTTGCACCTCTATTTGCAGTCTCTACCAGCTAGAAAACTAC\n",
+        "TGTAATTGAACCTAGGATTCTGTTGCAGATTAGAACTTGGGACTCAAGA\n",
+        "\"\"\"\n",
+        "\n",
+        "record = SeqIO.read(StringIO(fasta_gene), \"fasta\")\n",
+        "adn = record.seq\n",
+        "print(\"Identifiant :\", record.id)\n",
+        "print(\"Longueur :\", len(adn), \"pb\")"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "daea109d",
+      "metadata": {
+        "id": "daea109d"
+      },
+      "source": [
+        "### Exercice 1 – Composition et %GC"
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "id": "1fa2b2ce",
+      "metadata": {
+        "id": "1fa2b2ce"
+      },
+      "outputs": [],
+      "source": [
+        "# EXERCICE 1 – Lecture de la séquence, composition des bases et calcul du %GC\n",
+        "\n",
+        "bases = [\"A\", \"C\", \"G\", \"T\"]\n",
+        "comp = pd.DataFrame({\n",
+        "    \"Base\": bases,\n",
+        "    \"Nombre\": [adn.count(base) for base in bases]\n",
+        "})\n",
+        "comp[\"Pourcentage\"] = comp[\"Nombre\"] / len(adn) * 100\n",
+        "display(comp)\n",
+        "\n",
+        "gc_global = gc_fraction(adn) * 100\n",
+        "print(f\"%GC global : {gc_global:.2f}%\")\n",
+        "\n",
+        "fenetre = 30\n",
+        "gc_fenetre = [\n",
+        "    gc_fraction(adn[i:i+fenetre]) * 100\n",
+        "    for i in range(len(adn) - fenetre + 1)\n",
+        "]\n",
+        "positions = np.arange(1, len(gc_fenetre) + 1)\n",
+        "\n",
+        "plt.plot(positions, gc_fenetre, label=\"GC sur fenêtre de 30 pb\")\n",
+        "plt.axhline(gc_global, linestyle=\"--\", label=f\"GC global = {gc_global:.2f}%\")\n",
+        "plt.xlabel(\"Position de début de la fenêtre (pb)\")\n",
+        "plt.ylabel(\"%GC\")\n",
+        "plt.title(\"Variation du contenu GC le long de gene_X\")\n",
+        "plt.legend()\n",
+        "plt.tight_layout()\n",
+        "plt.show()"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "23b70e13",
+      "metadata": {
+        "id": "23b70e13"
+      },
+      "source": [
+        "### Exercice 2 – Transcription, ORF et traduction"
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "id": "4fc57e51",
+      "metadata": {
+        "id": "4fc57e51"
+      },
+      "outputs": [],
+      "source": [
+        "# EXERCICE 2 – Transcription, recherche des ORF et traduction\n",
+        "\n",
+        "arnm = adn.transcribe()\n",
+        "brin_complementaire_inverse = adn.reverse_complement()\n",
+        "print(\"ARNm (30 premiers nt) :\", arnm[:30])\n",
+        "print(\"Brin complémentaire inverse (30 premiers nt) :\", brin_complementaire_inverse[:30])\n",
+        "\n",
+        "orfs_trouvees = []\n",
+        "for phase in range(3):\n",
+        "    # On retire les nucléotides finaux incomplets pour garder des codons entiers\n",
+        "    seq_phase = adn[phase:len(adn) - ((len(adn) - phase) % 3)]\n",
+        "    traduction = str(seq_phase.translate())\n",
+        "\n",
+        "    position_aa = 0\n",
+        "    for segment in traduction.split(\"*\"):\n",
+        "        if \"M\" in segment:\n",
+        "            debut_m = segment.find(\"M\")\n",
+        "            sequence_proteique = Seq(segment[debut_m:])\n",
+        "            debut_nt = phase + 3 * (position_aa + debut_m)\n",
+        "            orfs_trouvees.append({\n",
+        "                \"phase\": phase,\n",
+        "                \"debut_nt\": debut_nt,\n",
+        "                \"longueur_aa\": len(sequence_proteique),\n",
+        "                \"proteine\": sequence_proteique\n",
+        "            })\n",
+        "        position_aa += len(segment) + 1\n",
+        "\n",
+        "orfs = pd.DataFrame([\n",
+        "    {k: v for k, v in x.items() if k != \"proteine\"}\n",
+        "    for x in orfs_trouvees\n",
+        "]).sort_values(\"longueur_aa\", ascending=False).reset_index(drop=True)\n",
+        "display(orfs)\n",
+        "\n",
+        "meilleure_orf = max(orfs_trouvees, key=lambda x: x[\"longueur_aa\"])\n",
+        "phase = meilleure_orf[\"phase\"]\n",
+        "debut = meilleure_orf[\"debut_nt\"]\n",
+        "prot = meilleure_orf[\"proteine\"]\n",
+        "\n",
+        "print(\"Protéine :\", prot)\n",
+        "print(\"Longueur de la protéine :\", len(prot), \"acides aminés\")\n",
+        "print(\"Vérification de la traduction :\",\n",
+        "      adn[debut:debut + 3 * (len(prot) + 1)].translate(to_stop=True))\n",
+        "print(\"Longueur 5' UTR :\", debut, \"nt\")\n",
+        "fin_stop = debut + 3 * (len(prot) + 1)\n",
+        "print(\"Longueur 3' UTR :\", len(adn) - fin_stop, \"nt\")"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "aecde1dc",
+      "metadata": {
+        "id": "aecde1dc"
+      },
+      "source": [
+        "## Partie 2 – Analyse physico-chimique de la protéine"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "c902e927",
+      "metadata": {
+        "id": "c902e927"
+      },
+      "source": [
+        "### Exercice 3 – Propriétés globales avec ProtParam"
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "id": "0844c525",
+      "metadata": {
+        "id": "0844c525"
+      },
+      "outputs": [],
+      "source": [
+        "# EXERCICE 3 – Propriétés physico-chimiques globales de la protéine (ProtParam)\n",
+        "\n",
+        "pa = ProteinAnalysis(str(prot))\n",
+        "props = pd.DataFrame([{\n",
+        "    \"Longueur (aa)\": len(prot),\n",
+        "    \"Masse moléculaire (Da)\": pa.molecular_weight(),\n",
+        "    \"Point isoélectrique (pI)\": pa.isoelectric_point(),\n",
+        "    \"Aromaticité\": pa.aromaticity(),\n",
+        "    \"Indice d'instabilité\": pa.instability_index(),\n",
+        "    \"GRAVY\": pa.gravy()\n",
+        "}])\n",
+        "display(props)\n",
+        "\n",
+        "composition_aa = pd.Series(pa.amino_acids_percent).sort_values(ascending=False)\\n# Selon la version de Biopython, les valeurs peuvent être des fractions ou déjà des pourcentages.\\nif composition_aa.max() <= 1:\\n    composition_aa = composition_aa * 100\n",
+        "composition_aa.plot(kind=\"bar\")\n",
+        "plt.xlabel(\"Acide aminé\")\n",
+        "plt.ylabel(\"Pourcentage (%)\")\n",
+        "plt.title(\"Composition en acides aminés de la préproinsuline\")\n",
+        "plt.tight_layout()\n",
+        "plt.show()"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "25a8b2a7",
+      "metadata": {
+        "id": "25a8b2a7"
+      },
+      "source": [
+        "### Exercice 4 – Courbe de charge et point isoélectrique"
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "id": "c6b53b8d",
+      "metadata": {
+        "id": "c6b53b8d"
+      },
+      "outputs": [],
+      "source": [
+        "# EXERCICE 4 – Calcul de la charge nette et détermination du point isoélectrique (pI)\n",
+        "\n",
+        "pH_values = np.arange(0, 14.01, 0.1)\n",
+        "charges = np.array([pa.charge_at_pH(pH) for pH in pH_values])\n",
+        "\n",
+        "# np.interp exige que les valeurs de charge utilisées comme abscisses soient croissantes\n",
+        "pI_interp = np.interp(0, charges[::-1], pH_values[::-1])\n",
+        "pI_protparam = pa.isoelectric_point()\n",
+        "\n",
+        "print(f\"pI par interpolation : {pI_interp:.3f}\")\n",
+        "print(f\"pI par ProtParam : {pI_protparam:.3f}\")\n",
+        "print(f\"Charge nette à pH 7,4 : {pa.charge_at_pH(7.4):.3f}\")\n",
+        "\n",
+        "plt.plot(pH_values, charges, label=\"Charge nette\")\n",
+        "plt.axhline(0, color=\"black\", linestyle=\"--\", label=\"Charge nulle\")\n",
+        "plt.axvline(pI_protparam, linestyle=\":\", label=f\"pI = {pI_protparam:.2f}\")\n",
+        "plt.xlabel(\"pH\")\n",
+        "plt.ylabel(\"Charge nette\")\n",
+        "plt.title(\"Charge nette de la préproinsuline en fonction du pH\")\n",
+        "plt.legend()\n",
+        "plt.tight_layout()\n",
+        "plt.show()"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "7cde4d57",
+      "metadata": {
+        "id": "7cde4d57"
+      },
+      "source": [
+        "### Exercice 5 – Maturation de l'insuline"
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "id": "7fb776e0",
+      "metadata": {
+        "id": "7fb776e0"
+      },
+      "outputs": [],
+      "source": [
+        "# EXERCICE 5 – Découpage des fragments et analyse de la maturation de l’insuline\n",
+        "\n",
+        "# Les positions de l'énoncé sont numérotées à partir de 1 ; les tranches Python commencent à 0.\n",
+        "fragments_seq = {\n",
+        "    \"Peptide signal\": prot[0:24],   # résidus 1–24\n",
+        "    \"Chaîne B\": prot[24:54],        # résidus 25–54\n",
+        "    \"Peptide C\": prot[56:87],       # résidus 57–87\n",
+        "    \"Chaîne A\": prot[89:110]        # résidus 90–110\n",
+        "}\n",
+        "\n",
+        "lignes_fragments = []\n",
+        "for nom, sequence in fragments_seq.items():\n",
+        "    analyse = ProteinAnalysis(str(sequence))\n",
+        "    lignes_fragments.append({\n",
+        "        \"Fragment\": nom,\n",
+        "        \"Longueur (aa)\": len(sequence),\n",
+        "        \"Masse (Da)\": analyse.molecular_weight(),\n",
+        "        \"pI\": analyse.isoelectric_point(),\n",
+        "        \"Nombre de cystéines\": str(sequence).count(\"C\")\n",
+        "    })\n",
+        "\n",
+        "fragments = pd.DataFrame(lignes_fragments)\n",
+        "display(fragments)\n",
+        "\n",
+        "masse_insuline = (\n",
+        "    ProteinAnalysis(str(fragments_seq[\"Chaîne A\"])).molecular_weight()\n",
+        "    + ProteinAnalysis(str(fragments_seq[\"Chaîne B\"])).molecular_weight()\n",
+        "    - 3 * 2.016\n",
+        ")\n",
+        "print(f\"Masse estimée de l'insuline mature : {masse_insuline:.2f} Da\")\n",
+        "\n",
+        "fenetre_kd = 9\n",
+        "profil_kd = pa.protein_scale(ProtParamData.kd, window=fenetre_kd)\n",
+        "positions_kd = np.arange(len(profil_kd)) + (fenetre_kd + 1) / 2\n",
+        "\n",
+        "plt.plot(positions_kd, profil_kd)\n",
+        "plt.axvspan(1, 24, alpha=0.2, label=\"Peptide signal (aa 1–24)\")\n",
+        "plt.xlabel(\"Position dans la protéine (aa)\")\n",
+        "plt.ylabel(\"Hydropathie (Kyte-Doolittle)\")\n",
+        "plt.title(\"Profil d'hydropathie de la préproinsuline\")\n",
+        "plt.legend()\n",
+        "plt.tight_layout()\n",
+        "plt.show()"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "d47e453d",
+      "metadata": {
+        "id": "d47e453d"
+      },
+      "source": [
+        "## Partie 3 – Alignement et arbre phylogénétique"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "434b6c0b",
+      "metadata": {
+        "id": "434b6c0b"
+      },
+      "source": [
+        "### Exercice 6 – Données fournies : séquences protéiques homologues"
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "id": "f6c2be1e",
+      "metadata": {
+        "id": "f6c2be1e"
+      },
+      "outputs": [],
+      "source": [
+        "# EXERCICE 6 – Données fournies : séquences protéiques homologues\n",
+        "\n",
+        "fasta_homologues = \"\"\">Reference\n",
+        "MALWMRLLPLLALLALWGPDPAAAFVNQHLCGSHLVEALYLVCGERGFFYTPKTRREAED\n",
+        "LQVGQVELGGGPGAGSLQPLALEGSLQKRGIVEQCCTSICSLYQLENYCN\n",
+        ">Ortho_1\n",
+        "MALWMRLLPLLALLALWGPDPAAAFVNQHLCGSHLVEALYLVCGERGFFYTPKTRREAED\n",
+        "LQVGQVLLGGGPGAGSLQPLALEGSLQKRGIVEQCCTSICSNYQLFNYCN\n",
+        ">Ortho_2\n",
+        "MALWMRLLPLLANEALWGPDPAAAFVNQRLCGSHLVEALYLVCGERGFFYTPWTRREAED\n",
+        "LQRGDVELNGGPGAGSLQPLALNGSLQKRGGVEQCCTSICSLYQLELYCN\n",
+        ">Ortho_3\n",
+        "MALWMRLLPLLANEPLWGPDPAAAFVNQHLCGSHLVEALYLVCGERGFFYTPWTRRERED\n",
+        "LQRGDVELGGGPGAGSLQPLALEGSLQKRGIVEQCCISICSLYQLWPYCN\n",
+        ">Ortho_4\n",
+        "MELWMRLVPLLILLVLWGPDFAAMWVNQSLCGSHLVEALYLVCIERGFFYTPKTRREAED\n",
+        "PQVELGFGPGATDLQPLALEGALLKRGIVAQCCTLICALYYHRNYCN\n",
+        "\"\"\"\n",
+        "\n",
+        "seqs = {\n",
+        "    record.id: record.seq\n",
+        "    for record in SeqIO.parse(StringIO(fasta_homologues), \"fasta\")\n",
+        "}\n",
+        "print(\"Longueurs des séquences :\")\n",
+        "print(pd.Series({nom: len(seq) for nom, seq in seqs.items()}))\n",
+        "\n",
+        "aligner = Align.PairwiseAligner()\n",
+        "aligner.mode = \"global\"\n",
+        "aligner.substitution_matrix = Align.substitution_matrices.load(\"BLOSUM62\")\n",
+        "aligner.open_gap_score = -10\n",
+        "aligner.extend_gap_score = -0.5\n",
+        "\n",
+        "for nom in [\"Ortho_1\", \"Ortho_4\"]:\n",
+        "    aln = aligner.align(seqs[\"Reference\"], seqs[nom])[0]\n",
+        "    identite = aln.counts().identities / aln.length * 100\n",
+        "    print(f\"\\nAlignement Reference / {nom}\")\n",
+        "    print(aln)\n",
+        "    print(\"Score :\", aln.score)\n",
+        "    print(f\"Identité : {identite:.2f}%\")\n",
+        "    print(\"Nombre de gaps :\", aln.counts().gaps)"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "7171b548",
+      "metadata": {
+        "id": "7171b548"
+      },
+      "source": [
+        "### Exercice 7 – Matrice d'identité et substitutions"
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "id": "d5b3bba4",
+      "metadata": {
+        "id": "d5b3bba4"
+      },
+      "outputs": [],
+      "source": [
+        "# EXERCICE 7 – Matrice d’identité, substitutions et conservation des cystéines\n",
+        "\n",
+        "noms = list(seqs.keys())\n",
+        "ident = pd.DataFrame(np.eye(len(noms)) * 100, index=noms, columns=noms)\n",
+        "\n",
+        "for nom1, nom2 in combinations(noms, 2):\n",
+        "    aln = aligner.align(seqs[nom1], seqs[nom2])[0]\n",
+        "    pct = aln.counts().identities / aln.length * 100\n",
+        "    ident.loc[nom1, nom2] = pct\n",
+        "    ident.loc[nom2, nom1] = pct\n",
+        "\n",
+        "display(ident.round(2))\n",
+        "\n",
+        "plt.figure(figsize=(7, 5))\n",
+        "plt.imshow(ident.values, cmap=\"viridis\", vmin=0, vmax=100)\n",
+        "plt.colorbar(label=\"Identité (%)\")\n",
+        "plt.xticks(range(len(noms)), noms, rotation=45, ha=\"right\")\n",
+        "plt.yticks(range(len(noms)), noms)\n",
+        "for i in range(len(noms)):\n",
+        "    for j in range(len(noms)):\n",
+        "        plt.text(j, i, f\"{ident.iloc[i, j]:.1f}\", ha=\"center\", va=\"center\")\n",
+        "plt.title(\"Matrice d'identité des séquences\")\n",
+        "plt.tight_layout()\n",
+        "plt.show()\n",
+        "\n",
+        "ref = str(seqs[\"Reference\"])\n",
+        "ortho1 = str(seqs[\"Ortho_1\"])\n",
+        "substitutions = []\n",
+        "for i, (aa_ref, aa_mut) in enumerate(zip(ref, ortho1), start=1):\n",
+        "    if aa_ref != aa_mut:\n",
+        "        score = aligner.substitution_matrix[aa_ref, aa_mut]\n",
+        "        substitutions.append({\n",
+        "            \"Position\": i,\n",
+        "            \"AA référence\": aa_ref,\n",
+        "            \"AA muté\": aa_mut,\n",
+        "            \"Score BLOSUM62\": score,\n",
+        "            \"Conservative\": score >= 0\n",
+        "        })\n",
+        "\n",
+        "df_substitutions = pd.DataFrame(substitutions)\n",
+        "display(df_substitutions)\n",
+        "\n",
+        "cysteines = pd.DataFrame({\n",
+        "    \"Séquence\": noms,\n",
+        "    \"Nombre de cystéines\": [str(seqs[n]).count(\"C\") for n in noms]\n",
+        "})\n",
+        "display(cysteines)"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "9d51c1cf",
+      "metadata": {
+        "id": "9d51c1cf"
+      },
+      "source": [
+        "### Exercice 8 – Arbre phylogénétique UPGMA"
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "id": "9a57a7a6",
+      "metadata": {
+        "id": "9a57a7a6"
+      },
+      "outputs": [],
+      "source": [
+        "# EXERCICE 8 – Construction et affichage de l’arbre phylogénétique UPGMA\n",
+        "\n",
+        "# Distance = 1 - identité/100 ; matrice triangulaire inférieure avec diagonale nulle\n",
+        "matrice_distances = []\n",
+        "for i, nom_i in enumerate(noms):\n",
+        "    ligne = []\n",
+        "    for j in range(i + 1):\n",
+        "        nom_j = noms[j]\n",
+        "        ligne.append(0.0 if i == j else 1 - ident.loc[nom_i, nom_j] / 100)\n",
+        "    matrice_distances.append(ligne)\n",
+        "\n",
+        "dm = DistanceMatrix(noms, matrice_distances)\n",
+        "arbre = DistanceTreeConstructor().upgma(dm)\n",
+        "\n",
+        "Phylo.draw(arbre)\n",
+        "print(\"Représentation ASCII de l'arbre :\")\n",
+        "Phylo.draw_ascii(arbre)"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "4466cc87",
+      "metadata": {
+        "id": "4466cc87"
+      },
+      "source": [
+        "## Partie 4 – Enzymes de restriction et gel d'agarose"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "931283d0",
+      "metadata": {
+        "id": "931283d0"
+      },
+      "source": [
+        "### Exercice 9 – Données fournies : ADN linéaire et données du gel"
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "id": "5157d224",
+      "metadata": {
+        "id": "5157d224"
+      },
+      "outputs": [],
+      "source": [
+        "# EXERCICE 9 – Données fournies, sites de restriction et tailles des fragments\n",
+        "\n",
+        "def generer_adn(seed=3, L=3000):\n",
+        "    \"\"\"ADN linéaire de 3000 pb contenant des sites de restriction connus.\"\"\"\n",
+        "    g = np.random.default_rng(seed)\n",
+        "    s = list(\"\".join(g.choice(list(\"ACGT\"), L)))\n",
+        "    for pos, site in [(600, \"GAATTC\"), (1200, \"AAGCTT\"),\n",
+        "                      (1900, \"GAATTC\"), (2500, \"GGATCC\")]:\n",
+        "        s[pos:pos + 6] = list(site)\n",
+        "    return Seq(\"\".join(s))\n",
+        "\n",
+        "adn_lin = generer_adn()\n",
+        "print(\"Longueur :\", len(adn_lin), \"pb\")\n",
+        "\n",
+        "marqueur_pb = np.array([250, 500, 750, 1000, 1500, 2000, 3000])\n",
+        "g = np.random.default_rng(5)\n",
+        "marqueur_mm = (80 - 22 * np.log10(marqueur_pb)\n",
+        "               + g.normal(0, 0.3, marqueur_pb.size)).round(1)\n",
+        "\n",
+        "bandes_inconnu_mm = np.array([11.3, 12.5, 21.1])\n",
+        "\n",
+        "enzymes = {\"EcoRI\": EcoRI, \"HindIII\": HindIII, \"BamHI\": BamHI}\n",
+        "sites = {}\n",
+        "coupures = {}\n",
+        "\n",
+        "for nom, enz in enzymes.items():\n",
+        "    positions = sorted(enz.search(adn_lin, linear=True))\n",
+        "    coupures[nom] = positions\n",
+        "    sites[nom] = {\n",
+        "        \"Site de reconnaissance\": str(enz.site),\n",
+        "        \"Motif de coupure\": enz.elucidate(),\n",
+        "        \"Nombre de coupures\": len(positions),\n",
+        "        \"Positions\": positions\n",
+        "    }\n",
+        "\n",
+        "display(pd.DataFrame(sites).T)\n",
+        "\n",
+        "# Vérification des fragments après digestion par chaque enzyme seule\n",
+        "for nom, enz in enzymes.items():\n",
+        "    fragments_enz = enz.catalyse(adn_lin, linear=True)\n",
+        "    tailles = [len(fragment) for fragment in fragments_enz]\n",
+        "    print(nom, \"tailles :\", tailles, \"| somme :\", sum(tailles), \"pb\")\n",
+        "\n",
+        "# Les positions sont 1-indexées ; les extrémités d'un ADN linéaire sont ajoutées.\n",
+        "digestions = {}\n",
+        "for k in (1, 2, 3):\n",
+        "    for combinaison in combinations(enzymes.keys(), k):\n",
+        "        nom_comb = \" + \".join(combinaison)\n",
+        "        positions = sorted(set(\n",
+        "            pos for nom in combinaison for pos in coupures[nom]\n",
+        "        ))\n",
+        "        bornes = [1] + positions + [len(adn_lin) + 1]\n",
+        "        tailles = np.diff(bornes).tolist()\n",
+        "        digestions[nom_comb] = sorted(tailles, reverse=True)\n",
+        "\n",
+        "print(\"\\nTailles des fragments pour toutes les digestions :\")\n",
+        "for nom, tailles in digestions.items():\n",
+        "    print(nom, \":\", tailles, \"| somme :\", sum(tailles))"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "184392d6",
+      "metadata": {
+        "id": "184392d6"
+      },
+      "source": [
+        "### Exercice 10 – Étalonnage du gel et identification"
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "id": "0149852b",
+      "metadata": {
+        "id": "0149852b"
+      },
+      "outputs": [],
+      "source": [
+        "# EXERCICE 10 – Étalonnage du gel et identification de la digestion inconnue\n",
+        "\n",
+        "# Ajustement : distance = a * log10(taille) + b\n",
+        "a, b = np.polyfit(np.log10(marqueur_pb), marqueur_mm, 1)\n",
+        "distances_calculees = a * np.log10(marqueur_pb) + b\n",
+        "r2 = 1 - np.sum((marqueur_mm - distances_calculees) ** 2) / np.sum(\n",
+        "    (marqueur_mm - marqueur_mm.mean()) ** 2\n",
+        ")\n",
+        "print(f\"a = {a:.4f}, b = {b:.4f}, R² = {r2:.5f}\")\n",
+        "\n",
+        "tailles_estimees = 10 ** ((bandes_inconnu_mm - b) / a)\n",
+        "print(\"Tailles estimées des bandes inconnues (pb) :\",\n",
+        "      np.round(tailles_estimees, 1))\n",
+        "\n",
+        "# Courbe d'étalonnage\n",
+        "x_ligne = np.logspace(np.log10(marqueur_pb.min()),\n",
+        "                      np.log10(marqueur_pb.max()), 200)\n",
+        "y_ligne = a * np.log10(x_ligne) + b\n",
+        "\n",
+        "plt.scatter(marqueur_pb, marqueur_mm, label=\"Marqueur\")\n",
+        "plt.plot(x_ligne, y_ligne, label=\"Régression linéaire\")\n",
+        "plt.scatter(tailles_estimees, bandes_inconnu_mm,\n",
+        "            marker=\"*\", s=150, label=\"Bandes inconnues\")\n",
+        "plt.xscale(\"log\")\n",
+        "plt.xlabel(\"Taille des fragments (pb)\")\n",
+        "plt.ylabel(\"Distance de migration (mm)\")\n",
+        "plt.title(\"Courbe d'étalonnage du gel d'agarose\")\n",
+        "plt.legend()\n",
+        "plt.tight_layout()\n",
+        "plt.show()\n",
+        "\n",
+        "# Identification de la digestion : même nombre de fragments,\n",
+        "# puis somme des écarts absolus sur log10 des tailles triées.\n",
+        "candidates = []\n",
+        "estimées_triées = np.sort(tailles_estimees)[::-1]\n",
+        "\n",
+        "for nom, tailles in digestions.items():\n",
+        "    if len(tailles) == len(tailles_estimees):\n",
+        "        theorique = np.sort(np.array(tailles))[::-1]\n",
+        "        erreur = np.sum(np.abs(np.log10(theorique) - np.log10(estimées_triées)))\n",
+        "        candidates.append((nom, tailles, erreur))\n",
+        "\n",
+        "candidates.sort(key=lambda x: x[2])\n",
+        "if candidates:\n",
+        "    for nom, tailles, erreur in candidates:\n",
+        "        print(f\"Candidat : {nom} | fragments : {tailles} | erreur logarithmique : {erreur:.4f}\")\n",
+        "    print(\"\\nDigestion la plus probable :\", candidates[0][0])\n",
+        "else:\n",
+        "    print(\"Aucune digestion ne donne le même nombre de fragments que les bandes observées.\")"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "072afc20",
+      "metadata": {
+        "id": "072afc20"
+      },
+      "source": [
+        "## Partie 5 – Conclusion"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "55daeb81",
+      "metadata": {
+        "id": "55daeb81"
+      },
+      "source": [
+        "### Proposition de conclusion (à adapter selon vos résultats)\n",
+        "\n",
+        "L'analyse de la séquence nucléotidique a permis de déterminer sa composition, son contenu GC et l'ORF codant une protéine de 110 acides aminés. Les propriétés physico-chimiques et la maturation de la préproinsuline ont ensuite été étudiées avec ProtParam. L'alignement des séquences homologues et l'arbre UPGMA ont permis d'évaluer leurs ressemblances et divergences. Enfin, les profils de digestion et l'étalonnage du gel ont servi à identifier la digestion inconnue. Cette étude reste limitée par l'utilisation de données simulées et de méthodes simplifiées."
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "1cfaa289",
+      "metadata": {
+        "id": "1cfaa289"
+      },
+      "source": [
+        "### Export\n",
+        "Après avoir exécuté toutes les cellules sans erreur : **Fichier → Télécharger → Télécharger le fichier .ipynb**."
+      ]
+    }
+  ],
+  "metadata": {
+    "kernelspec": {
+      "display_name": "Python 3",
+      "language": "python",
+      "name": "python3"
+    },
+    "language_info": {
+      "name": "python"
+    },
+    "colab": {
+      "provenance": [],
+      "include_colab_link": true
+    }
+  },
+  "nbformat": 4,
+  "nbformat_minor": 5
+}
